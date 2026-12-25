@@ -96,10 +96,10 @@ pub struct CommonArgs {
     /// Entity table CSV (default: <project>/entities.csv)
     #[arg(long, value_name = "CSV")]
     pub entities: Option<PathBuf>,
-    /// Turn a detector category on (repeatable; the README lists the names)
+    /// Turn a detector on by name (repeatable; the names are listed below)
     #[arg(long, value_name = "CAT")]
     pub enable: Vec<String>,
-    /// Turn a detector category off (repeatable; the README lists the names)
+    /// Turn a detector off by name (repeatable; the names are listed below)
     #[arg(long, value_name = "CAT")]
     pub disable: Vec<String>,
     /// Only files matching this glob (repeatable)
@@ -313,6 +313,12 @@ pub enum Done {
 /// and so is the window's form (spec 14.2), so the two cannot drift.
 pub fn command(program: Program) -> clap::Command {
     let mut cmd = Cli::command().name(program.name()).bin_name(program.name());
+    // the commands that take --enable and --disable name the detectors under their
+    // options; the window lists them itself, with what each finds
+    let names = detector_names();
+    for sub in ["scan", "strip", "verify"] {
+        cmd = cmd.mut_subcommand(sub, |s| s.after_help(&names));
+    }
     if program.has_llm() {
         cmd = cmd.after_help(AFTER_LLM).mut_subcommand("strip", |mut s| {
             for id in LLM_IDS {
@@ -322,6 +328,22 @@ pub fn command(program: Program) -> clap::Command {
         });
     }
     cmd
+}
+
+/// The detector names for `--enable` and `--disable`, and which are off by default,
+/// made from the detectors' own table.
+fn detector_names() -> String {
+    let all: Vec<&str> = crate::detect::BUILTINS.iter().map(|b| b.0).collect();
+    let off: Vec<&str> = crate::detect::BUILTINS
+        .iter()
+        .filter(|b| !b.3)
+        .map(|b| b.0)
+        .collect();
+    format!(
+        "Detector names for --enable and --disable: {}. Off unless enabled: {}. The README says what each finds.",
+        all.join(", "),
+        off.join(", ")
+    )
 }
 
 /// Parse the command line under the program's own name.

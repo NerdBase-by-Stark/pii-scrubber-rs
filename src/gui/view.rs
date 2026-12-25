@@ -31,7 +31,7 @@ pub fn meaning(f: &Finished) -> String {
             Action::Strip => {
                 "Finished. Everything in the copy passed verify, and nothing was left out.".into()
             }
-            Action::Verify => "Clean: verify found nothing in clear.".into(),
+            Action::Verify => "Clean: verify found no value that is still readable.".into(),
             Action::Reverse if f.text.is_some() => {
                 "Finished. The restored text is shown below and has not been saved.".into()
             }
@@ -58,7 +58,7 @@ pub fn meaning(f: &Finished) -> String {
         3 => "Not started: the vault is locked by another run.".into(),
         10 => match f.action {
             Action::Verify => format!(
-                "Verify found {} value(s) in clear; see the findings below.",
+                "Verify found {} value(s) that are still readable; see the findings below.",
                 count(s, "leak_count")
             ),
             // a file already in the target that fails stays there as it was, so this

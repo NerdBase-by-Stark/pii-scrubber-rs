@@ -450,6 +450,29 @@ mod tests {
     }
 
     #[test]
+    fn the_command_line_names_every_detector_where_one_can_be_chosen() {
+        let cmd = cli::command(Program::Standard);
+        for a in Action::ALL {
+            let Some(sub) = a.subcommand().and_then(|s| cmd.find_subcommand(s)) else {
+                continue;
+            };
+            let after = sub.get_after_help().map(|h| h.to_string());
+            if not_found_by_default(a).is_empty() {
+                assert_eq!(after, None, "{}", a.name());
+                continue;
+            }
+            let after = after.unwrap_or_default();
+            for d in detectors() {
+                assert!(after.contains(d.name), "{}: {}", a.name(), d.name);
+            }
+            assert!(
+                after.contains("Off unless enabled: mac_bare, phone."),
+                "{after}"
+            );
+        }
+    }
+
+    #[test]
     fn what_is_off_by_default_is_named_where_detectors_can_be_chosen() {
         let all = detectors();
         assert_eq!(all.len(), crate::detect::BUILTINS.len());

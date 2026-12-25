@@ -1134,7 +1134,7 @@ mod tests {
         wait(&mut h);
         assert_eq!(h.state().shown.as_ref().unwrap().finished.exit_code, 10);
         assert!(
-            h.query_by_label_contains("Verify found 1 value(s) in clear")
+            h.query_by_label_contains("Verify found 1 value(s) that are still readable")
                 .is_some()
         );
         assert!(h.query_by_label("late.log").is_some());
