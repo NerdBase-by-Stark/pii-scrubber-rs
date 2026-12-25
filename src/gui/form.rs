@@ -154,6 +154,108 @@ impl Field {
     }
 }
 
+impl Field {
+    /// One line on what the field is for: the command line's own help line for that
+    /// argument. Pasted text is not an argument and has none.
+    pub fn help(self, action: Action) -> String {
+        let id = match self {
+            Field::Source => "source",
+            Field::Target => "target",
+            Field::In => "input",
+            Field::Out => "output",
+            Field::Paste => return String::new(),
+        };
+        action
+            .subcommand()
+            .and_then(|sub| {
+                cli::command(Program::Standard)
+                    .find_subcommand(sub)
+                    .and_then(|c| c.get_positionals().find(|a| a.get_id() == id).cloned())
+            })
+            .and_then(|a| a.get_help().map(|h| h.to_string()))
+            .unwrap_or_default()
+    }
+}
+
+/// A description as the window shows it: the README's line without its code marks.
+pub fn plain(text: &str) -> String {
+    text.replace('`', "")
+}
+
+/// One detector as the window lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Detector {
+    pub name: &'static str,
+    /// Its token, such as `<IP_n>`.
+    pub token: String,
+    /// Whether it is on when no option, profile or config changes it.
+    pub on: bool,
+    pub finds: String,
+}
+
+/// Every built-in detector with what it finds, for the window's list under the options.
+pub fn detectors() -> Vec<Detector> {
+    crate::detect::BUILTINS
+        .iter()
+        .map(|&(name, prefix, _, on)| Detector {
+            name,
+            token: format!("<{prefix}_n>"),
+            on,
+            finds: crate::detect::DESCRIPTIONS
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, d)| plain(d))
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// What the action does not look for unless it is told to: the detectors that are off,
+/// by name, and the names nobody can find without a list. Empty for an action that
+/// takes no detector options.
+pub fn not_found_by_default(action: Action) -> Vec<String> {
+    if !offered(action).iter().any(|o| o.name == "enable") {
+        return Vec::new();
+    }
+    let off: Vec<String> = detectors()
+        .into_iter()
+        .filter(|d| !d.on)
+        .map(|d| format!("{} ({})", lower_first(&d.finds), d.name))
+        .collect();
+    vec![
+        format!(
+            "Not replaced unless you add the name under --enable: {}.",
+            off.join("; ")
+        ),
+        "There is no detector for national ID numbers, dates of birth or street addresses."
+            .to_string(),
+        "Names of people, sites and devices are found only if you list them: an entity table (--entities), or a denylist or custom rule in the config file (--config)."
+            .to_string(),
+    ]
+}
+
+/// The text with a lower-case first letter, unless it starts with an abbreviation.
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    match (c.next(), c.clone().next()) {
+        (Some(a), Some(b)) if a.is_ascii_uppercase() && b.is_ascii_lowercase() => {
+            format!("{}{}", a.to_ascii_lowercase(), c.as_str())
+        }
+        _ => s.to_string(),
+    }
+}
+
+/// What a choice of an option means, where the choice needs saying: a profile.
+pub fn choice_help(option: &str, choice: &str) -> Option<String> {
+    match option {
+        "profile" => crate::config::PROFILES
+            .iter()
+            .find(|(n, _)| *n == choice)
+            .map(|(_, d)| format!("Changes: {}", lower_first(&plain(d)))),
+        _ => None,
+    }
+}
+
 /// The kind of control an option gets (spec 14.1 item 2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -311,6 +413,59 @@ impl Form {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_path_field_and_every_choice_of_a_profile_has_a_description() {
+        for a in Action::ALL {
+            for f in a.fields() {
+                let help = f.help(a);
+                assert_eq!(
+                    help.is_empty(),
+                    *f == Field::Paste,
+                    "{} {}",
+                    a.name(),
+                    f.name()
+                );
+            }
+            for spec in offered(a) {
+                assert!(!spec.help.is_empty(), "{} --{}", a.name(), spec.name);
+                if let (Kind::Choice(choices), "profile") = (&spec.kind, spec.name.as_str()) {
+                    for c in choices {
+                        let help = choice_help("profile", c).unwrap_or_default();
+                        assert!(help.starts_with("Changes: "), "{c}");
+                        assert!(!help.contains('`'), "{help}");
+                    }
+                }
+            }
+        }
+        assert_eq!(choice_help("alias-style", "opaque"), None);
+    }
+
+    #[test]
+    fn what_is_off_by_default_is_named_where_detectors_can_be_chosen() {
+        let all = detectors();
+        assert_eq!(all.len(), crate::detect::BUILTINS.len());
+        assert!(
+            all.iter()
+                .all(|d| !d.finds.is_empty() && !d.finds.contains('`'))
+        );
+        let off: Vec<&str> = all.iter().filter(|d| !d.on).map(|d| d.name).collect();
+        assert_eq!(off, ["mac_bare", "phone"]);
+        for a in [Action::Scan, Action::Strip, Action::Verify] {
+            let lines = not_found_by_default(a);
+            assert!(lines[0].contains("phone numbers (phone)"), "{}", lines[0]);
+            assert!(lines[0].contains("(mac_bare)"), "{}", lines[0]);
+            assert!(lines[0].starts_with("Not replaced unless"));
+        }
+        for a in [
+            Action::Reverse,
+            Action::Reconcile,
+            Action::Selftest,
+            Action::TokenGuide,
+        ] {
+            assert!(not_found_by_default(a).is_empty(), "{}", a.name());
+        }
+    }
 
     #[test]
     fn every_action_has_a_unique_name() {

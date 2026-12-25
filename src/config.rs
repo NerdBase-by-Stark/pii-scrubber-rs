@@ -145,6 +145,27 @@ impl Layer {
     }
 }
 
+/// The profiles and what each changes, in plain words. The window shows the line of
+/// the chosen one and README.md holds the same lines; unit tests keep them equal, and
+/// equal to the names the command line accepts.
+pub const PROFILES: &[(&str, &str)] = &[
+    ("generic", "Nothing."),
+    (
+        "network-gear",
+        "Turns `mac_bare` on, and `credit_card`, `windows_user_path` and `windows_sid` off.",
+    ),
+    (
+        "syslog",
+        "Reads only `*.log` and `*.txt`, and leaves syslog words such as `daemon.info` as written.",
+    ),
+    ("windows-logs", "Reads only `*.log`, `*.txt` and `*.csv`."),
+    ("pcap-text", "Reads only `*.txt` and `*.csv`."),
+    (
+        "llm",
+        "Writes JSONL records and uses the `structured` token style.",
+    ),
+];
+
 /// A profile's settings (spec 3).
 pub fn profile(name: &str) -> Result<Layer> {
     let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
@@ -602,6 +623,31 @@ fn check_out_format(f: &str, where_: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_profile_is_described_and_the_readme_has_the_same_line() {
+        let readme = include_str!("../README.md");
+        for (name, changes) in PROFILES {
+            assert!(profile(name).is_ok(), "{name}");
+            let row = format!("| `{name}` | {changes} |");
+            assert!(readme.contains(&row), "README lacks the row: {row}");
+        }
+        // the names the command line accepts for --profile, no more and no fewer
+        let cmd = crate::cli::command(crate::cli::Program::Standard);
+        let arg = cmd
+            .find_subcommand("strip")
+            .and_then(|c| c.get_arguments().find(|a| a.get_id() == "profile"))
+            .unwrap();
+        let mut accepted: Vec<String> = arg
+            .get_possible_values()
+            .iter()
+            .map(|v| v.get_name().to_string())
+            .collect();
+        let mut described: Vec<String> = PROFILES.iter().map(|p| p.0.to_string()).collect();
+        accepted.sort();
+        described.sort();
+        assert_eq!(accepted, described);
+    }
 
     #[test]
     fn ascii_rewrite_and_lookaround() {
