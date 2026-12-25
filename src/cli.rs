@@ -21,6 +21,9 @@ use crate::setup::Common;
 
 const TEMPLATE: &str =
     "{name} {version}\n{about}\n\n{usage-heading} {usage}\n\n{all-args}{after-help}";
+/// A command's own help. It has no name line: clap would print `piiscrub-rs-strip`,
+/// which is no program, and a command has no version; the usage line names it.
+const SUB_TEMPLATE: &str = "{about}\n\n{usage-heading} {usage}\n\n{all-args}{after-help}";
 const AFTER: &str = "This is the Rust edition of PII Scrubber. Exit codes: 0 done, 1 error, 2 usage, 3 vault locked, 10 verify found something, 12 done but something was left out, 130 interrupted.";
 const AFTER_LLM: &str = "This is the Rust edition of PII Scrubber with the optional LLM second pass (strip --llm). Exit codes: 0 done, 1 error, 2 usage, 3 vault locked, 10 verify found something, 11 a model call failed with --llm-strict, 12 done but something was left out, 130 interrupted.";
 
@@ -48,33 +51,33 @@ pub struct Cli {
 #[derive(Subcommand, Debug)]
 pub enum Cmd {
     /// Dry run: find values and write the scan report, change nothing
-    #[command(help_template = TEMPLATE)]
+    #[command(help_template = SUB_TEMPLATE)]
     Scan(ScanArgs),
     /// Write the stripped copy, the map, the report and the manifest, then verify
-    #[command(help_template = TEMPLATE)]
+    #[command(help_template = SUB_TEMPLATE)]
     Strip(StripArgs),
-    /// Check a stripped tree for anything left in clear (changes nothing)
-    #[command(help_template = TEMPLATE)]
+    /// Check a stripped copy for values that are still readable (changes nothing)
+    #[command(help_template = SUB_TEMPLATE)]
     Verify(VerifyArgs),
     /// Put the real values back into a file or a whole folder using a decode map or vault map
-    #[command(help_template = TEMPLATE)]
+    #[command(help_template = SUB_TEMPLATE)]
     Reverse(ReverseArgs),
-    /// Write a copy of a delivered tree with superseded tokens replaced by current ones
-    #[command(help_template = TEMPLATE)]
+    /// Write a copy of an earlier stripped copy with its out-of-date tokens replaced by the current ones
+    #[command(help_template = SUB_TEMPLATE)]
     Reconcile(ReconcileArgs),
 }
 
 #[derive(Args, Debug)]
 #[command(group(clap::ArgGroup::new("tokens").required(true).multiple(true).args(["map", "project"])))]
 pub struct ReconcileArgs {
-    /// The delivered tree (never changed)
+    /// The earlier stripped copy (never changed)
     pub input: PathBuf,
     /// A new or empty folder for the rewritten copy
     pub output: PathBuf,
     /// The decode.json or vault map.json to take the current tokens from (wins over --project)
     #[arg(long, value_name = "MAP")]
     pub map: Option<PathBuf>,
-    /// Vault folder to take the current tokens from (takes its lock)
+    /// Project folder to take the current tokens from (no other run can use it meanwhile)
     #[arg(long, value_name = "DIR")]
     pub project: Option<PathBuf>,
 }
@@ -87,16 +90,16 @@ pub struct CommonArgs {
     /// Named preset
     #[arg(long, value_parser = ["generic", "llm", "network-gear", "pcap-text", "syslog", "windows-logs"])]
     pub profile: Option<String>,
-    /// Vault folder for cross-run tokens
+    /// Project folder that keeps one map, so a value gets the same token in every run
     #[arg(long, value_name = "DIR")]
     pub project: Option<PathBuf>,
     /// Entity table CSV (default: <project>/entities.csv)
     #[arg(long, value_name = "CSV")]
     pub entities: Option<PathBuf>,
-    /// Turn a detector category on (repeatable)
+    /// Turn a detector category on (repeatable; the README lists the names)
     #[arg(long, value_name = "CAT")]
     pub enable: Vec<String>,
-    /// Turn a detector category off (repeatable)
+    /// Turn a detector category off (repeatable; the README lists the names)
     #[arg(long, value_name = "CAT")]
     pub disable: Vec<String>,
     /// Only files matching this glob (repeatable)
@@ -105,7 +108,7 @@ pub struct CommonArgs {
     /// Leave out files matching this glob (repeatable)
     #[arg(long, value_name = "GLOB")]
     pub exclude: Vec<String>,
-    /// Files larger than N bytes are left out (withheld)
+    /// Files larger than N bytes are left out of the copy and listed
     #[arg(long = "max-bytes", value_name = "N")]
     pub max_bytes: Option<i64>,
     /// Accepted for compatibility; changes no output byte
@@ -124,6 +127,7 @@ pub struct CommonArgs {
 
 #[derive(Args, Debug)]
 pub struct ScanArgs {
+    /// The folder to read
     pub source: PathBuf,
     #[command(flatten)]
     pub common: CommonArgs,
@@ -140,7 +144,9 @@ pub struct ScanArgs {
 
 #[derive(Args, Debug)]
 pub struct StripArgs {
+    /// The folder to read
     pub source: PathBuf,
+    /// The folder for the stripped copy
     pub target: PathBuf,
     #[command(flatten)]
     pub common: CommonArgs,
@@ -242,6 +248,7 @@ impl LlmArgs {
 
 #[derive(Args, Debug)]
 pub struct VerifyArgs {
+    /// The stripped copy to check
     pub target: PathBuf,
     #[command(flatten)]
     pub common: CommonArgs,

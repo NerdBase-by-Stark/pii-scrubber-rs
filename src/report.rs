@@ -124,7 +124,7 @@ pub fn html(rep: &J) -> String {
     let _ = writeln!(h, "<h1>PII Scrubber report: {}</h1>", esc(&mode));
     let _ = writeln!(
         h,
-        "<p class=warn>This report belongs to the sensitive zone, beside the map. It holds tokens, counts, file names and reasons, never an original value, but file names can be sensitive. It is not for sharing.</p>"
+        "<p class=warn>This report belongs in the sensitive folder, beside the map. It holds tokens, counts, file names and reasons, never an original value, but file names can be sensitive. It is not for sharing.</p>"
     );
     if let Some(v) = rep.get("verify").and_then(J::as_str) {
         let cls = if v == "PASS" { "ok" } else { "bad" };

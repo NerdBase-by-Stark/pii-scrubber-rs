@@ -9,7 +9,7 @@ This is a short map for people who want to read or change the code. What the too
 3. **One value, one token, everywhere.** A value found in the last file is also replaced in the first. The run repeats until neither contents nor names teach it anything new.
 4. **More workers change nothing but the time.** One thread makes every change to the map, and workers only read. The copy, map and exit code are the same with `--jobs 1` and `--jobs 8`.
 5. **The standard program has no network code.** The optional model pass is a separate program, `piiscrub-rs-llm`.
-6. **No `unsafe` code** in the library.
+6. **No `unsafe` code** in the library or in any of the three programs. The compiler refuses it. The parts this project uses from others are outside that rule; one of them, SQLite, is C code.
 
 ## Where things are
 
