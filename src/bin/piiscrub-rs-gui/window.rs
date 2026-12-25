@@ -360,7 +360,12 @@ impl App {
                 ui.radio_value(&mut self.rev_mode, RevMode::Paste, "pasted text");
             });
         }
-        let mode = self.rev_mode;
+        // only Reverse can take a file; every other action's fields are folders
+        let mode = if self.action == Action::Reverse {
+            self.rev_mode
+        } else {
+            RevMode::Folder
+        };
         for field in self.fields() {
             let msg = self.message(field.name()).map(str::to_string);
             let c = self.controls();
@@ -1048,6 +1053,10 @@ mod tests {
         assert!(h.query_by_label("<PHONE_n>").is_some());
         // an action that takes no detector has neither the lines nor the list
         click(&mut h, Action::Reconcile.label());
+        // Reconcile takes folders, whatever Reverse was last set to
+        assert!(h.query_by_label("Input folder").is_some());
+        assert!(h.query_by_label("Output folder (new or empty)").is_some());
+        assert!(h.query_by_label("Input file").is_none());
         assert!(h.query_by_label(DETECTOR_LIST).is_none());
         assert!(h.query_by_label_contains("Not replaced unless").is_none());
     }

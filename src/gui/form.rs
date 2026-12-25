@@ -98,11 +98,15 @@ impl Action {
                     Action::Selftest => "selftest",
                     _ => "token_guide",
                 };
-                cli::command(Program::Standard)
+                let help = cli::command(Program::Standard)
                     .get_arguments()
                     .find(|a| a.get_id() == id)
                     .and_then(|a| a.get_help().map(|h| h.to_string()))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                // the command line exits after these; the window stays open
+                help.trim_end_matches(" and exit")
+                    .trim_end_matches(',')
+                    .to_string()
             }
         }
     }
@@ -439,6 +443,10 @@ mod tests {
             }
         }
         assert_eq!(choice_help("alias-style", "opaque"), None);
+        for a in Action::ALL {
+            let about = a.about();
+            assert!(!about.is_empty() && !about.contains("exit"), "{about}");
+        }
     }
 
     #[test]
