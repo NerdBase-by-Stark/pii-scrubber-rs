@@ -136,6 +136,56 @@ app.log line 3: check after "password"
 
 Two names that come out the same get `.dup1`, `.dup2` and so on at the end, with a warning. Every command reads such a file by the ending before it, so `site.zip.dup1` is still an archive.
 
+### What a run prints
+
+Each command prints a short summary in JSON, then its warnings. The fields of the `strip` summary:
+
+| Field | Meaning |
+|---|---|
+| `files_processed` | Plain text files that were scrubbed. Files read in their own way (CSV, JSON, Office files and so on) are counted in the report, as `files_extracted`. |
+| `files_withheld` | Files left out of the copy. |
+| `members_withheld` | Files inside archives that were left out. |
+| `links_skipped` | Links in the source. Links are never followed. |
+| `left_out` | Everything that was left out, counted together. |
+| `files_excluded` | Files skipped because of `--include` or `--exclude`. |
+| `replacements` | How many times a value was replaced. |
+| `entities` | Entities read from the entity table. |
+| `decode_map`, `report`, `manifest` | Where those files were written. |
+| `verify` | `PASS` or `FAIL`: the result of the check on the copy. |
+| `no_name_list` | `true` when no entity table or denylist was used, so names were not looked for. |
+| `files_copied_unprocessed` | Always 0. No file is copied without being read. |
+
+`verify` prints `clean` (`true` or `false`), `leak_count`, the `leaks` it found (file, kind of value and line, never the value), and `places_to_check`. `known_value_check` says `skipped` when no `--map` or `--project` was given: the copy was then checked with the detectors only, not against the values in the map.
+
+### The files the tool writes
+
+| File | Where | What it is | Share it? |
+|---|---|---|---|
+| The copy | `TARGET` | The scrubbed files. | Yes. |
+| `_WITHHELD.txt` | `TARGET` | What was left out of the copy, and why. It holds no real value. | Yes; it is part of the copy. |
+| `decode.json` | `_pii` | The decode map: every token with its real value. | **Never.** |
+| `report.html`, `report.json` | `_pii` | The report of a strip, as a page and as data. No real values, but real file names. | No. |
+| `scan_report.html` | `_pii` | The report of a scan. | No. |
+| `manifest.json` | `_pii` | One entry for each file: what was done with it, and checksums. | No. |
+| `entities_starter.csv` | `_pii` | With `--emit-entities`: a table of found values for you to fill in. Real values. | **Never.** |
+| `map.json` | the project folder | With `--project`: the map kept across runs. Real values. | **Never.** |
+| `legend.json` | the project folder | The entities and their tokens. | No. |
+| `manifest_log.jsonl`, `runs/` | the project folder | A record of each run. | No. |
+
+### Reading the copy
+
+The reader of the copy sees a few things the tool wrote itself.
+
+- **Tokens**, such as `<IP_3>`. In file and folder names they are written with braces: `{IP_3}`. Give the reader the note that `piiscrub-rs --token-guide` prints.
+- **`_WITHHELD.txt`** lists what is missing from the copy. Each line is a path, a tab and a reason; the top of the file says what each reason means.
+- **Converted files.** A file made from a database, an Office file or a capture is text the tool wrote, not the original. Lines that start with `#` are the tool's own:
+  - `# table: users` starts a table of a database, and `# sheet: Sales` a sheet of a workbook. The rows follow as CSV.
+  - `# slide 2` and `# slide 2 notes` start a slide and its notes. `# author: ...` names an author of an Office file.
+  - `<blob 3000 bytes>` stands for binary data in a database. Only its size is written.
+- **Captures.** Each packet starts with a line such as `# packet 1 ts=... caplen=81 origlen=81`: its number, its time, and how many bytes were captured and sent. The lines after it give the addresses and, for DNS and PTP, what was asked or said. `payload "..."` is readable text found in the packet.
+  - `# note: IPv4 fragment ..., L4 not dissected` means the packet is a later piece of a larger one. Its contents are not shown.
+  - `# WARNING: ...` means the capture file is damaged or cut short at that point. What follows may be missing.
+
 ## What it finds
 
 Each detector has a name. `--enable NAME` turns one on and `--disable NAME` turns one off; so do `[detectors] enable` and `disable` in the config file.
@@ -208,6 +258,12 @@ With this table, `10.0.0.5` becomes `<DEV0001.IP_1>` and `core-sw-01` becomes `<
 - `type` is `device`, `person`, `site` or `service`. The labels are `DEV`, `USR`, `SITE` and `SVC`.
 - A row with no id or no identifiers is skipped. An identifier listed under two entities stops the run.
 - The table holds real values. Keep it with the map, not with the copy.
+
+`--emit-entities` writes a table to start from, `entities_starter.csv`, with one row for each address and host name the run found. To use it:
+
+1. **Delete the second line**, the one that starts with `# fill`. It is an example, but the tool reads it as a real row if it stays.
+2. Give each row you want an `id`, and put values that belong to one thing on one row, with `;` between them. Rows without an `id` are skipped.
+3. Correct the `type`. Every row starts as `device`, also an email address.
 
 The other way round, **the allowlist** (in the config file) is a list of words to leave as written, such as `admin`.
 

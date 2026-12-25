@@ -1969,7 +1969,7 @@ fn a_quoted_punctuation_login_keeps_its_token_in_a_project_vault() {
 #[test]
 fn a_known_value_in_the_notice_header_never_drops_the_notice() {
     // C2-final audit follow-up 2 (C1 code, ruling R17): a password that is a word of the
-    // notice's fixed header made the notice fail its own check, so a run that left a
+    // notice's fixed header (here `valid`) made the notice fail its own check, so a run that left a
     // file out ended with no notice and exit 10. This run's fixed lines hold no value;
     // one that reads as a known value is written as a bare `#`
     let d = scratch("notice-header-word");
@@ -1977,7 +1977,7 @@ fn a_known_value_in_the_notice_header_never_drops_the_notice() {
     let kw = format!("pass{}", "word");
     write(
         &src.join("a.log"),
-        format!("Enter {kw}: which is required\n").as_bytes(),
+        format!("Enter {kw}: valid is required\n").as_bytes(),
     );
     write(&src.join("b.bin"), b"\x00\x01\x02binary\x00");
     let out = d.join("out");
@@ -1985,7 +1985,13 @@ fn a_known_value_in_the_notice_header_never_drops_the_notice() {
     assert_eq!(code(&r), 12, "{}{}", summary(&r), err(&r));
     let notice = fs::read_to_string(out.join("_WITHHELD.txt")).unwrap();
     let lines: Vec<&str> = notice.lines().collect();
-    assert_eq!(lines[2], "#", "{notice}");
+    // the header line that says `not valid text`
+    assert_eq!(lines[4], "#", "{notice}");
+    assert!(!notice.contains("valid"), "{notice}");
+    assert!(
+        lines[3].contains("no-extractor") && lines[5].contains("oversize"),
+        "{notice}"
+    );
     assert!(lines.iter().any(|l| l.starts_with("# run ")), "{notice}");
     assert!(notice.contains("b.bin\tno-extractor"), "{notice}");
     let v = run(&["verify", s(&out), "--map", s(&map)]);

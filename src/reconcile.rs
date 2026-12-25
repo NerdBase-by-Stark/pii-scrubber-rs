@@ -28,7 +28,23 @@ use crate::walk::{self, Filter, os_bytes};
 
 /// The three header lines of the notice file (feature F8.2; the same text `strip`
 /// writes).
-pub const NOTICE_HEADER: &str = "# PII Scrubber: items left out of this copy\n# Each line is a path in tokenised form, a tab, and the reason. This file holds no real value.\n# Reasons are explained in the report, which stays with the person who made this copy.\n";
+pub const NOTICE_HEADER: &str = "\
+# PII Scrubber: items left out of this copy
+# Each line is a path in tokenised form, a tab, and the reason. This file holds no real value.
+# What the reasons mean (the reader of this copy does not have the report):
+#   no-extractor    a binary file, or a kind of file the tool cannot read
+#   undecodable     not valid text
+#   oversize        over the size limit that was set
+#   extract-failed  damaged, or written in a form the tool cannot read
+#   limit           too large, nested too deep, or too many files inside
+#   name            its name could not be made safe
+#   verify-failed   its output failed the final check
+#   symlink         a link; links are never followed
+#   encrypted       protected with a password
+#   unsafe-member   a file in an archive that points outside it, or a device or pipe
+# A file inside an archive is written as archive!file.
+# The person who made this copy has a report with more detail.
+";
 
 pub struct Args {
     pub input: PathBuf,
