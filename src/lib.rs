@@ -1,0 +1,54 @@
+//! PII Scrubber, Rust edition: the engine behind the `piiscrub-rs` command line.
+#![forbid(unsafe_code)]
+
+pub mod archive;
+pub mod canon;
+pub mod chartab;
+pub mod cli;
+pub mod commands;
+pub mod config;
+pub mod decoded;
+pub mod defect;
+pub mod detect;
+pub mod encoding;
+pub mod engine;
+pub mod entities;
+pub mod error;
+pub mod extract;
+pub mod fault;
+pub mod fsutil;
+pub mod gui;
+pub mod guide;
+pub mod hashindex;
+pub mod interrupt;
+pub mod json;
+pub mod jsontext;
+#[cfg(feature = "llm")]
+pub mod llm;
+pub mod names;
+pub mod notation;
+pub mod osname;
+pub mod outtree;
+pub mod pcap;
+pub mod progress;
+pub mod pystr;
+pub mod quoted;
+pub mod reconcile;
+pub mod records;
+pub mod report;
+pub mod revtree;
+pub mod rewrite;
+pub mod run;
+pub mod scrub;
+pub mod second_pass;
+pub mod setup;
+pub mod spelling;
+pub mod starter;
+pub mod structured;
+mod tail;
+pub mod text;
+pub mod to_check;
+pub mod vault;
+pub mod verify;
+pub mod walk;
+pub mod winfs;
