@@ -8,7 +8,7 @@ Passwords in plain text can be written in ways this tool misses. Check the place
 
 - **Phone numbers are not replaced unless you turn that on** (`--enable phone`).
 - There is no detector for national ID numbers, dates of birth or street addresses. Dates and times are left as written, with one rare exception: a time written as a bare 16-digit number can be taken for a card number.
-- Names of people, sites and devices are found only if you list them.
+- Names of people, sites and devices are found only if you list them. Two exceptions are found without a list: a host name with a known ending, such as `core.example.com`, and a user name after a key word, such as `user=`.
 - Passwords, tokens and logins are found after a key word and `=` or `:`, such as `password=`. Other ways of writing them can be missed. The report lists the file and line of places that look like a missed one.
 - `PASS` means that no value the tool recognised is left. It does not prove that the copy holds nothing private.
 - Files the tool cannot read are left out of the copy and listed. They are never copied as they are.
@@ -75,7 +75,7 @@ Then read the report (`logs/_pii/report.html`), look through `logs-to-share`, an
 
 - **The copy** goes into `TARGET`. If anything was left out, the copy holds a file `_WITHHELD.txt` that lists it.
 - **The decode map, the report and the manifest** go into `SOURCE/_pii/`. The decode map (`decode.json`) holds the real values: never share this folder. `--pii-dir DIR` puts these files somewhere else.
-- **Keeping it private.** The tool makes `_pii` and the project folder readable by you only. If it cannot, the run goes on and prints a warning that names the folder (`could not make ... private to the current user`). Protect that folder by hand before you leave real values in it.
+- **Keeping it private.** The tool makes `_pii` and the project folder readable by you only. If it cannot, the run goes on and prints a warning that names the folder (`could not make ... private to the current user`). The warning comes at the end, after the real values are written, and a run that stops with an error may not print it at all. So if the folder is on a drive that cannot be made private (a FAT or exFAT stick, some network shares), choose another place or protect it by hand before the first run.
 - **`--project DIR`** keeps one map (`DIR/map.json`) across runs, so a value gets the same token every time. With it, the map is in the project folder and not in `_pii`; the report still goes to `_pii`. This folder is also called the vault.
 - The folder `_pii` in the source is the tool's own and is skipped. A file of that name is left out and listed.
 
@@ -87,11 +87,13 @@ Then read the report (`logs/_pii/report.html`), look through `logs-to-share`, an
 
 ### Stripping into a folder that already holds files
 
+**Use a new or empty folder, unless every copy in it was made with the same `--project`.** Without `--project`, each run numbers its tokens afresh. If files from an earlier run stay in the target, `<IP_1>` can mean one address in an old file and another in a new one. `verify` still passes, and `reverse` then puts the wrong value into the old file without a warning.
+
 `TARGET` may be a folder that already holds files. A file with the name of an output is replaced, and `verify` covers everything that stays. (On Windows it covers all but alternate data streams: see the limits.)
 
 If an output cannot be placed there, the run stops with exit code 1 before anything is put in the target, and leaves the target and the vault as they were. That happens when a folder has the output's name, a file has the name of its folder, or the folder cannot be written to.
 
-This check is made before any file is moved in, and it cannot foresee everything. If moving a file in still fails, for example because a file in the target belongs to someone else, the run stops with exit code 1 and the target may hold part of the copy, with no map saved for it. After any error, do not use the target as it is: fix the cause and run again.
+This check is made before any file is moved in, and it cannot foresee everything. If moving a file in still fails, for example because a file in the target belongs to someone else, the run stops with exit code 1 and the target may hold part of the copy, with no map saved for it. After any error, do not use the target as it is, and do not run again into it, even with `--project`: the tokens in the files already there were never saved. Fix the cause, then delete the partial copy or give a new, empty folder.
 
 ### Places to check
 
