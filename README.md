@@ -8,7 +8,7 @@ Passwords in plain text can be written in ways this tool misses. Check the place
 
 - **Phone numbers are not replaced unless you turn that on** (`--enable phone`).
 - There is no detector for national ID numbers, dates of birth or street addresses. Dates and times are left as written, with one rare exception: a time written as a bare 16-digit number can be taken for a card number.
-- Names of people, sites and devices are found only if you list them. By default, two kinds are found without a list: a host name with a known ending, such as `core.example.com`, and a user name after a key word, such as `user=`.
+- Names of people, sites and devices are found only if you list them or write a custom rule that matches them. By default, two kinds are found without a list: a host name with a known ending, such as `core.example.com`, and a user name after a key word, such as `user=`.
 - Passwords, tokens and logins are found after a key word and `=` or `:`, such as `password=`. Other ways of writing them can be missed. The report lists the file and line of places that look like a missed one.
 - `PASS` means that no value the tool recognised is left. It does not prove that the copy holds nothing private.
 - Files the tool cannot read are left out of the copy and listed. They are never copied as they are.
@@ -399,7 +399,7 @@ Passwords in plain text can be written in ways this tool misses. Check the place
 
 ### In short
 
-- **Names.** Host names with no dots, site codes, serial numbers and people's names are replaced only if you list them (the entity table, the denylist or a custom rule).
+- **Names.** Host names with no dots, site codes, serial numbers and people's names are replaced only if you list them (in the entity table or the denylist) or a custom rule matches them.
 - **Phone numbers, ID numbers, dates of birth, street addresses.** Phone numbers need `--enable phone`. The others have no detector; a custom rule can find those with a fixed shape.
 - **Passwords, tokens and logins.** They are found after a key word and `=` or `:`. A password after a space (`password hunter2`), on the line after its key word, or in the next cell of a table is not found. An unquoted password ends at a space or at one of `, ; & " ' < > ) ] } { [ |`, so one that holds such a character is replaced only up to it.
 - **A word after a key word is taken for the value.** After `login: failed.` the word `failed` is replaced everywhere. Put such words in the allowlist.
