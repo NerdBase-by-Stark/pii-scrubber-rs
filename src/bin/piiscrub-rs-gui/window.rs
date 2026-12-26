@@ -316,12 +316,16 @@ impl App {
             if self.action == Action::Strip {
                 ui.weak("The AI second pass is not in the window; it is only in piiscrub-rs-llm.");
             }
+            for line in form::not_found_by_default(self.action) {
+                ui.label(line);
+            }
             ui.add_space(8.0);
             let busy = self.active.is_some();
             ui.add_enabled_ui(!busy, |ui| {
                 self.field_controls(ui);
                 self.option_controls(ui);
             });
+            self.detector_list(ui);
             if let Some(m) = self.message("action").or(self.message("request")) {
                 ui.colored_label(Color32::RED, m);
             }
@@ -356,7 +360,12 @@ impl App {
                 ui.radio_value(&mut self.rev_mode, RevMode::Paste, "pasted text");
             });
         }
-        let mode = self.rev_mode;
+        // only Reverse can take a file; every other action's fields are folders
+        let mode = if self.action == Action::Reverse {
+            self.rev_mode
+        } else {
+            RevMode::Folder
+        };
         for field in self.fields() {
             let msg = self.message(field.name()).map(str::to_string);
             let c = self.controls();
@@ -384,6 +393,10 @@ impl App {
                 };
                 if let Some(note) = path_row(ui, label, value, pick) {
                     self.note = Some(note);
+                }
+                let help = field.help(self.action);
+                if !help.is_empty() {
+                    ui.weak(help);
                 }
             }
             if let Some(m) = msg {
@@ -431,7 +444,15 @@ impl App {
                                     ui.colored_label(Color32::RED, m);
                                 }
                             });
-                            ui.weak(&spec.help);
+                            ui.vertical(|ui| {
+                                ui.weak(&spec.help);
+                                // what the chosen value means, where the name does not say
+                                if let Some(Input::Text(chosen)) = c.inputs.get(&spec.name)
+                                    && let Some(means) = form::choice_help(&spec.name, chosen)
+                                {
+                                    ui.label(means);
+                                }
+                            });
                             ui.end_row();
                         }
                     });
@@ -439,6 +460,35 @@ impl App {
         if note.is_some() {
             self.note = note;
         }
+    }
+
+    /// The detector names that --enable and --disable take, with what each finds. It
+    /// starts closed, so the form stays short.
+    fn detector_list(&self, ui: &mut egui::Ui) {
+        if form::not_found_by_default(self.action).is_empty() {
+            return;
+        }
+        egui::CollapsingHeader::new(DETECTOR_LIST)
+            .default_open(false)
+            .show(ui, |ui| {
+                egui::Grid::new("detector-grid")
+                    .num_columns(4)
+                    .spacing([12.0, 4.0])
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for head in ["Name", "By default", "Token", "What it finds"] {
+                            ui.strong(head);
+                        }
+                        ui.end_row();
+                        for d in form::detectors() {
+                            ui.monospace(d.name);
+                            ui.label(if d.on { "on" } else { "off" });
+                            ui.monospace(d.token);
+                            ui.label(d.finds);
+                            ui.end_row();
+                        }
+                    });
+            });
     }
 
     fn progress(&self, ui: &mut egui::Ui) {
@@ -638,6 +688,9 @@ impl App {
 
 /// The height of a list in the result; longer lists scroll.
 const LIST_HEIGHT: f32 = 240.0;
+
+/// The heading of the list of detector names.
+const DETECTOR_LIST: &str = "Detector names for --enable and --disable";
 
 /// `count` rows in a scroll area of fixed height that draws only the rows in view, so
 /// every row can be reached and a long list stays quick to draw (Sol's review of chunk
@@ -971,6 +1024,44 @@ mod tests {
     }
 
     #[test]
+    fn fields_profiles_and_detectors_are_described_in_the_window() {
+        let mut h = harness();
+        click(&mut h, Action::Strip.label());
+        // each path field says what it is for, in the command line's own words
+        for f in [Field::Source, Field::Target] {
+            let help = f.help(Action::Strip);
+            assert!(h.query_by_label(&help).is_some(), "{help}");
+        }
+        // what is off by default is said before a run, not only in the README
+        for line in form::not_found_by_default(Action::Strip) {
+            assert!(h.query_by_label(&line).is_some(), "{line}");
+        }
+        // a profile's name does not say what it changes; the window does, once chosen
+        let means = form::choice_help("profile", "network-gear").unwrap();
+        assert!(h.query_by_label(&means).is_none());
+        let c = h.state_mut().controls.get_mut(&Action::Strip).unwrap();
+        c.inputs
+            .insert("profile".into(), Input::Text("network-gear".into()));
+        h.run_steps(2);
+        assert!(h.query_by_label(&means).is_some(), "{means}");
+        // the names --enable takes are listed with what each finds, once opened
+        assert!(h.query_by_label("Phone numbers").is_none());
+        click(&mut h, DETECTOR_LIST);
+        h.run_steps(4);
+        assert!(h.query_by_label("phone").is_some());
+        assert!(h.query_by_label("Phone numbers").is_some());
+        assert!(h.query_by_label("<PHONE_n>").is_some());
+        // an action that takes no detector has neither the lines nor the list
+        click(&mut h, Action::Reconcile.label());
+        // Reconcile takes folders, whatever Reverse was last set to
+        assert!(h.query_by_label("Input folder").is_some());
+        assert!(h.query_by_label("Output folder (new or empty)").is_some());
+        assert!(h.query_by_label("Input file").is_none());
+        assert!(h.query_by_label(DETECTOR_LIST).is_none());
+        assert!(h.query_by_label_contains("Off by default").is_none());
+    }
+
+    #[test]
     fn an_empty_field_is_named_beside_it_and_nothing_runs() {
         let mut h = harness();
         click(&mut h, "Strip");
@@ -1043,7 +1134,7 @@ mod tests {
         wait(&mut h);
         assert_eq!(h.state().shown.as_ref().unwrap().finished.exit_code, 10);
         assert!(
-            h.query_by_label_contains("Verify found 1 value(s) in clear")
+            h.query_by_label_contains("Verify found 1 value(s) that are still readable")
                 .is_some()
         );
         assert!(h.query_by_label("late.log").is_some());

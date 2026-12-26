@@ -98,11 +98,15 @@ impl Action {
                     Action::Selftest => "selftest",
                     _ => "token_guide",
                 };
-                cli::command(Program::Standard)
+                let help = cli::command(Program::Standard)
                     .get_arguments()
                     .find(|a| a.get_id() == id)
                     .and_then(|a| a.get_help().map(|h| h.to_string()))
-                    .unwrap_or_default()
+                    .unwrap_or_default();
+                // the command line exits after these; the window stays open
+                help.trim_end_matches(" and exit")
+                    .trim_end_matches(',')
+                    .to_string()
             }
         }
     }
@@ -151,6 +155,108 @@ impl Field {
             Field::Out => "Output",
             Field::Paste => "Pasted text",
         }
+    }
+}
+
+impl Field {
+    /// One line on what the field is for: the command line's own help line for that
+    /// argument. Pasted text is not an argument and has none.
+    pub fn help(self, action: Action) -> String {
+        let id = match self {
+            Field::Source => "source",
+            Field::Target => "target",
+            Field::In => "input",
+            Field::Out => "output",
+            Field::Paste => return String::new(),
+        };
+        action
+            .subcommand()
+            .and_then(|sub| {
+                cli::command(Program::Standard)
+                    .find_subcommand(sub)
+                    .and_then(|c| c.get_positionals().find(|a| a.get_id() == id).cloned())
+            })
+            .and_then(|a| a.get_help().map(|h| h.to_string()))
+            .unwrap_or_default()
+    }
+}
+
+/// A description as the window shows it: the README's line without its code marks.
+pub fn plain(text: &str) -> String {
+    text.replace('`', "")
+}
+
+/// One detector as the window lists it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Detector {
+    pub name: &'static str,
+    /// Its token, such as `<IP_n>`.
+    pub token: String,
+    /// Whether it is on when no option, profile or config changes it.
+    pub on: bool,
+    pub finds: String,
+}
+
+/// Every built-in detector with what it finds, for the window's list under the options.
+pub fn detectors() -> Vec<Detector> {
+    crate::detect::BUILTINS
+        .iter()
+        .map(|&(name, prefix, _, on)| Detector {
+            name,
+            token: format!("<{prefix}_n>"),
+            on,
+            finds: crate::detect::DESCRIPTIONS
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, d)| plain(d))
+                .unwrap_or_default(),
+        })
+        .collect()
+}
+
+/// What the action does not look for unless it is told to: the detectors that are off,
+/// by name, and the names nobody can find without a list. Empty for an action that
+/// takes no detector options.
+pub fn not_found_by_default(action: Action) -> Vec<String> {
+    if !offered(action).iter().any(|o| o.name == "enable") {
+        return Vec::new();
+    }
+    let off: Vec<String> = detectors()
+        .into_iter()
+        .filter(|d| !d.on)
+        .map(|d| format!("{} ({})", lower_first(&d.finds), d.name))
+        .collect();
+    vec![
+        format!(
+            "Off by default: {}. Turn one on by name under --enable, with a profile, or in the config file.",
+            off.join("; ")
+        ),
+        "There is no detector for national ID numbers, dates of birth or street addresses."
+            .to_string(),
+        "Names of people, sites and devices in ordinary text are found only if you list them, in an entity table (--entities) or a denylist in the config file (--config), or if a custom rule in that file matches them. By default, two kinds are found without a list: a host name with a known ending, such as core.example.com, and a user name after a key word, such as user= or login:."
+            .to_string(),
+    ]
+}
+
+/// The text with a lower-case first letter, unless it starts with an abbreviation.
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    match (c.next(), c.clone().next()) {
+        (Some(a), Some(b)) if a.is_ascii_uppercase() && b.is_ascii_lowercase() => {
+            format!("{}{}", a.to_ascii_lowercase(), c.as_str())
+        }
+        _ => s.to_string(),
+    }
+}
+
+/// What a choice of an option means, where the choice needs saying: a profile.
+pub fn choice_help(option: &str, choice: &str) -> Option<String> {
+    match option {
+        "profile" => crate::config::PROFILES
+            .iter()
+            .find(|(n, _)| *n == choice)
+            .map(|(_, d)| format!("Changes: {}", lower_first(&plain(d)))),
+        _ => None,
     }
 }
 
@@ -311,6 +417,89 @@ impl Form {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_path_field_and_every_choice_of_a_profile_has_a_description() {
+        for a in Action::ALL {
+            for f in a.fields() {
+                let help = f.help(a);
+                assert_eq!(
+                    help.is_empty(),
+                    *f == Field::Paste,
+                    "{} {}",
+                    a.name(),
+                    f.name()
+                );
+            }
+            for spec in offered(a) {
+                assert!(!spec.help.is_empty(), "{} --{}", a.name(), spec.name);
+                if let (Kind::Choice(choices), "profile") = (&spec.kind, spec.name.as_str()) {
+                    for c in choices {
+                        let help = choice_help("profile", c).unwrap_or_default();
+                        assert!(help.starts_with("Changes: "), "{c}");
+                        assert!(!help.contains('`'), "{help}");
+                    }
+                }
+            }
+        }
+        assert_eq!(choice_help("alias-style", "opaque"), None);
+        for a in Action::ALL {
+            let about = a.about();
+            assert!(!about.is_empty() && !about.contains("exit"), "{about}");
+        }
+    }
+
+    #[test]
+    fn the_command_line_names_every_detector_where_one_can_be_chosen() {
+        let cmd = cli::command(Program::Standard);
+        for a in Action::ALL {
+            let Some(sub) = a.subcommand().and_then(|s| cmd.find_subcommand(s)) else {
+                continue;
+            };
+            let after = sub.get_after_help().map(|h| h.to_string());
+            if not_found_by_default(a).is_empty() {
+                assert_eq!(after, None, "{}", a.name());
+                continue;
+            }
+            let after = after.unwrap_or_default();
+            for d in detectors() {
+                assert!(after.contains(d.name), "{}: {}", a.name(), d.name);
+            }
+            assert!(
+                after.contains("Off unless enabled: mac_bare, phone."),
+                "{after}"
+            );
+        }
+    }
+
+    #[test]
+    fn what_is_off_by_default_is_named_where_detectors_can_be_chosen() {
+        let all = detectors();
+        assert_eq!(all.len(), crate::detect::BUILTINS.len());
+        assert!(
+            all.iter()
+                .all(|d| !d.finds.is_empty() && !d.finds.contains('`'))
+        );
+        let off: Vec<&str> = all.iter().filter(|d| !d.on).map(|d| d.name).collect();
+        assert_eq!(off, ["mac_bare", "phone"]);
+        for a in [Action::Scan, Action::Strip, Action::Verify] {
+            let lines = not_found_by_default(a);
+            assert!(lines[0].contains("phone numbers (phone)"), "{}", lines[0]);
+            assert!(lines[0].contains("(mac_bare)"), "{}", lines[0]);
+            assert!(lines[0].starts_with("Off by default: "));
+            assert!(lines[0].contains("with a profile, or in the config file"));
+            assert!(lines[2].contains("user= or login:"), "{}", lines[2]);
+            assert!(lines[2].contains("core.example.com"), "{}", lines[2]);
+        }
+        for a in [
+            Action::Reverse,
+            Action::Reconcile,
+            Action::Selftest,
+            Action::TokenGuide,
+        ] {
+            assert!(not_found_by_default(a).is_empty(), "{}", a.name());
+        }
+    }
 
     #[test]
     fn every_action_has_a_unique_name() {

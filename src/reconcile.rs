@@ -28,7 +28,52 @@ use crate::walk::{self, Filter, os_bytes};
 
 /// The three header lines of the notice file (feature F8.2; the same text `strip`
 /// writes).
-pub const NOTICE_HEADER: &str = "# PII Scrubber: items left out of this copy\n# Each line is a path in tokenised form, a tab, and the reason. This file holds no real value.\n# Reasons are explained in the report, which stays with the person who made this copy.\n";
+/// `NOTICE_HEADER` for a notice this run starts, with any line that reads as a value the
+/// map holds written as a bare `#`, as `strip` writes it (R17): a password that is a
+/// word of the header, such as `valid`, would otherwise make a later `verify` of this
+/// copy fail on the notice's own text. `at` is where the notice will be written; the
+/// header is checked there as the file `verify` will read.
+fn fixed_header(engine: &Engine, at: &Path) -> Result<Vec<u8>> {
+    let mut lines: Vec<&str> = NOTICE_HEADER.lines().collect();
+    loop {
+        let mut text = lines.join("\n").into_bytes();
+        text.push(b'\n');
+        fsutil::write_atomic(at, &text, false).map_err(|e| Error::io("cannot write", at, e))?;
+        let found = crate::verify::findings_of(engine, at, &|| NOTICE.to_string())?;
+        let mut changed = false;
+        for (line, _) in &found.first {
+            if let Some(l) = line
+                .checked_sub(1)
+                .and_then(|j| lines.get_mut(j))
+                .filter(|l| **l != "#")
+            {
+                *l = "#";
+                changed = true;
+            }
+        }
+        if !changed {
+            return Ok(text);
+        }
+    }
+}
+
+pub const NOTICE_HEADER: &str = "\
+# PII Scrubber: items left out of this copy
+# Each line is a path, a tab, and the reason. A value the tool recognised in a path is written as a token.
+# What the reasons mean (the reader of this copy does not have the report):
+#   no-extractor    a binary file, or a kind of file the tool cannot read
+#   undecodable     not valid text
+#   oversize        over the size limit that was set
+#   extract-failed  damaged, or written in a form the tool cannot read
+#   limit           too large, nested too deep, or too many files inside
+#   name            its name could not be made safe
+#   verify-failed   its output failed the final check
+#   symlink         a link; links are never followed
+#   encrypted       protected with a password
+#   unsafe-member   a file in an archive that points outside it, or a device or pipe
+# A file inside an archive is written as archive!file.
+# The person who made this copy has a report with more detail.
+";
 
 pub struct Args {
     pub input: PathBuf,
@@ -481,7 +526,10 @@ pub fn reconcile(a: &Args) -> Result<Outcome> {
         notice = Some(buf);
     }
     if left_n > 0 {
-        let mut t = notice.unwrap_or_else(|| NOTICE_HEADER.as_bytes().to_vec());
+        let mut t = match notice {
+            Some(t) => t,
+            None => fixed_header(&engine, &out.join(NOTICE))?,
+        };
         if !t.is_empty() && !t.ends_with(b"\n") {
             t.push(b'\n');
         }

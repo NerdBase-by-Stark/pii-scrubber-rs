@@ -124,7 +124,7 @@ pub fn html(rep: &J) -> String {
     let _ = writeln!(h, "<h1>PII Scrubber report: {}</h1>", esc(&mode));
     let _ = writeln!(
         h,
-        "<p class=warn>This report belongs to the sensitive zone, beside the map. It holds tokens, counts, file names and reasons, never an original value, but file names can be sensitive. It is not for sharing.</p>"
+        "<p class=warn>This report belongs in the sensitive folder, beside the map. It holds tokens, counts, file names and reasons, never an original value, but file names can be sensitive. It is not for sharing.</p>"
     );
     if let Some(v) = rep.get("verify").and_then(J::as_str) {
         let cls = if v == "PASS" { "ok" } else { "bad" };
@@ -144,13 +144,28 @@ pub fn html(rep: &J) -> String {
         .get("left_out")
         .and_then(|v| if let J::Int(i) = v { Some(*i) } else { None })
         .unwrap_or(0);
-    if left > 0 {
+    // a scan writes no copy: it says what a strip would do
+    let scan = mode == "scan";
+    if left > 0 && scan {
+        let _ = writeln!(
+            h,
+            "<p class=warn><b>A copy would be incomplete: {left} item(s) would be left out.</b> They are listed below with the reason.</p>"
+        );
+    } else if left > 0 {
         let _ = writeln!(
             h,
             "<p class=warn><b>The copy is incomplete: {left} item(s) were left out.</b> They are listed below with the reason, and in <code>_WITHHELD.txt</code> in the copy.</p>"
         );
     }
-    h.push_str("<h2>What was replaced</h2>\n<table><tr><th>Category</th><th>Unique values</th><th>Occurrences</th></tr>\n");
+    let _ = writeln!(
+        h,
+        "<h2>{}</h2>\n<table><tr><th>Category</th><th>Unique values</th><th>Occurrences</th></tr>",
+        if scan {
+            "What would be replaced"
+        } else {
+            "What was replaced"
+        }
+    );
     let mut any = false;
     if let Some(J::Obj(cats)) = rep.get("by_category") {
         for (c, v) in cats {
@@ -171,20 +186,46 @@ pub fn html(rep: &J) -> String {
     if let Some(J::Arr(x)) = rep.get("extracted")
         && !x.is_empty()
     {
-        h.push_str("<h2>What was converted to text</h2>\n<p>These files were read by an extractor; the copy holds the scrubbed text under the output name, not the original file.</p>\n<table><tr><th>File</th><th>Output</th><th>Replacements</th></tr>\n");
+        // an archive is repacked as an archive; every other kind here becomes text
+        let (heading, what) = if scan {
+            (
+                "What would be converted or repacked",
+                "These files are not copied as they are. An archive would be repacked as an archive, with every file inside it scrubbed. Any other file here would become scrubbed text under the output name, not the original file.",
+            )
+        } else {
+            (
+                "What was converted or repacked",
+                "These files were not copied as they are. An archive was repacked as an archive, with every file inside it scrubbed. Any other file here became scrubbed text under the output name, not the original file.",
+            )
+        };
+        let _ = writeln!(
+            h,
+            "<h2>{heading}</h2>\n<p>{what}</p>\n<table><tr><th>File</th><th>Output</th><th>Became</th><th>Replacements</th></tr>"
+        );
         for e in x {
             let _ = writeln!(
                 h,
-                "<tr><td><code>{}</code></td><td><code>{}</code></td><td class=n>{}</td></tr>",
+                "<tr><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td class=n>{}</td></tr>",
                 esc(&jtext(e.get("file"))),
                 esc(&jtext(e.get("output_file"))),
+                if e.get("kind").and_then(J::as_str) == Some("repack") {
+                    "a repacked archive"
+                } else {
+                    "scrubbed text"
+                },
                 esc(&jtext(e.get("replacements")))
             );
         }
         h.push_str("</table>\n");
     }
-    h.push_str(
-        "<h2>What was left out, and why</h2>\n<table><tr><th>File</th><th>Reason</th></tr>\n",
+    let _ = writeln!(
+        h,
+        "<h2>{}</h2>\n<table><tr><th>File</th><th>Reason</th></tr>",
+        if scan {
+            "What would be left out, and why"
+        } else {
+            "What was left out, and why"
+        }
     );
     let mut rows = 0;
     if let Some(J::Arr(w)) = rep.get("withheld") {
@@ -209,9 +250,17 @@ pub fn html(rep: &J) -> String {
         }
     }
     if rows == 0 {
-        h.push_str("<tr><td colspan=2>Nothing was left out.</td></tr>\n");
+        let _ = writeln!(
+            h,
+            "<tr><td colspan=2>{}</td></tr>",
+            if scan {
+                "Nothing would be left out."
+            } else {
+                "Nothing was left out."
+            }
+        );
     }
-    h.push_str("</table>\n<p>Reasons: <b>no-extractor</b> a binary file or a type this build cannot read; <b>undecodable</b> not valid text; <b>oversize</b> over the size limit; <b>extract-failed</b> the extractor could not read it (corrupt or truncated, an archive whose structure is not plain, or a variant it does not support); <b>limit</b> a limit was reached: a value too long to place safely, or an extraction limit (expanded size, depth or members); <b>name</b> its name could not be made safe; <b>verify-failed</b> its output failed the final check; <b>symlink</b> links are never followed; <b>encrypted</b> an archive holding an encrypted member; <b>unsafe-member</b> an archive member whose name or link leads outside the archive, or a device or pipe. A member of an archive is listed as <code>archive!member</code>.</p>\n");
+    h.push_str("</table>\n<p>Reasons: <b>no-extractor</b> a binary file or a type this build cannot read; <b>undecodable</b> not valid text; <b>oversize</b> over the size limit; <b>extract-failed</b> the extractor could not read it (corrupt or truncated, an archive whose structure is not plain, or a variant it does not support); <b>limit</b> a limit was reached: a value too long to place safely, or an extraction limit (expanded size, depth or members); <b>name</b> its name could not be made safe; <b>verify-failed</b> its output failed the final check; <b>symlink</b> links are never followed; <b>encrypted</b> a password-protected file, or an archive holding one; <b>unsafe-member</b> an archive member whose name or link leads outside the archive, or a device or pipe. A member of an archive is listed as <code>archive!member</code>.</p>\n");
     h.push_str("<h2>Limits: what the tool does not look for</h2>\n<ul>\n");
     for l in STATED_LIMITS {
         let _ = writeln!(h, "<li>{}</li>", esc(l));
@@ -328,9 +377,29 @@ mod tests {
             )
             .build();
         let page = html(&rep);
-        assert!(page.contains("<h2>What was converted to text</h2>"));
+        assert!(page.contains("<h2>What was converted or repacked</h2>"));
         assert!(page.contains(
-            "<tr><td><code>cap.pcap</code></td><td><code>cap.pcap.txt</code></td><td class=n>7</td></tr>"
+            "<tr><td><code>cap.pcap</code></td><td><code>cap.pcap.txt</code></td><td>scrubbed text</td><td class=n>7</td></tr>"
+        ));
+        // an archive stays an archive, and the page says so
+        let packed = html(
+            &crate::json::Obj::new()
+                .put("mode", J::s("strip"))
+                .put(
+                    "extracted",
+                    J::Arr(vec![
+                        crate::json::Obj::new()
+                            .put("file", J::s("a.zip"))
+                            .put("output_file", J::s("a.zip"))
+                            .put("kind", J::s("repack"))
+                            .put("replacements", J::Int(3))
+                            .build(),
+                    ]),
+                )
+                .build(),
+        );
+        assert!(packed.contains(
+            "<tr><td><code>a.zip</code></td><td><code>a.zip</code></td><td>a repacked archive</td><td class=n>3</td></tr>"
         ));
         assert!(page.contains("<tr><td>files_extracted</td><td><code>1</code></td></tr>"));
         assert!(page.contains("<b>extract-failed</b> the extractor could not read it"));
@@ -338,6 +407,31 @@ mod tests {
         // a run that converted nothing has no such section
         let none = html(&crate::json::Obj::new().put("mode", J::s("strip")).build());
         assert!(!none.contains("What was converted"));
+    }
+
+    #[test]
+    fn a_scan_report_does_not_speak_of_a_copy_that_was_made() {
+        let rep = |mode: &str| {
+            html(
+                &crate::json::Obj::new()
+                    .put("mode", J::s(mode))
+                    .put("left_out", J::Int(2))
+                    .build(),
+            )
+        };
+        let scan = rep("scan");
+        assert!(scan.contains("A copy would be incomplete: 2 item(s) would be left out."));
+        assert!(scan.contains("<h2>What would be replaced</h2>"));
+        assert!(scan.contains("<h2>What would be left out, and why</h2>"));
+        assert!(
+            !scan.contains("What was "),
+            "a scan heading in the past tense"
+        );
+        assert!(!scan.contains("The copy is incomplete") && !scan.contains("in the copy."));
+        let strip = rep("strip");
+        assert!(strip.contains("The copy is incomplete: 2 item(s) were left out."));
+        assert!(strip.contains("<h2>What was replaced</h2>"));
+        assert!(strip.contains("<h2>What was left out, and why</h2>"));
     }
 
     #[test]

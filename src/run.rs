@@ -186,6 +186,9 @@ struct Rec {
     /// The extractor whose derivative this item's output is (`pcap`, `office`,
     /// `sqlite`), or `None` for a text file scrubbed as it is.
     extractor: Option<&'static str>,
+    /// Whether the item was read as an archive, which has no extractor name; it says
+    /// so after the archive is left out too, for the hint in the report.
+    archive: bool,
     /// Where the item's content is read from when that is not the source file: a scratch
     /// file with the text an extractor recovered, or with what a single compressed file
     /// holds.
@@ -242,6 +245,7 @@ impl Rec {
             form: Form::Plain,
             records: None,
             extractor: None,
+            archive: false,
             content_at: None,
             inner: None,
             notes: Vec::new(),
@@ -999,6 +1003,7 @@ impl Run<'_> {
         let (status, form, extractor) = decide(&self.prep.cfg, &item);
         self.recs[i].form = form;
         self.recs[i].extractor = extractor;
+        self.recs[i].archive = status == Status::Archive;
         self.recs[i].status = status;
         if status == Status::Text && self.recs[i].extractor.is_some() {
             self.extract_first(i, &Allowance::new(self.prep.cfg.extract_limits))?;
@@ -2157,7 +2162,9 @@ impl Run<'_> {
         let mut found: Vec<(usize, &str)> = Vec::new();
         for (i, r) in self.recs.iter().enumerate() {
             found.extend(r.notes.iter().map(|n| (i, n.as_str())));
-            let hint = match (r.extractor, r.status) {
+            // a compressed Office file or database keeps the hint of what is inside it
+            let kind = r.extractor.or(r.archive.then_some("archive"));
+            let hint = match (kind, r.status) {
                 (Some("pcap"), Status::Withheld("extract-failed")) => {
                     "not a readable packet capture; export it to text with a capture tool and scrub the text"
                 }
@@ -2172,6 +2179,15 @@ impl Run<'_> {
                 }
                 (Some("office" | "sqlite"), Status::Withheld("limit")) => {
                     "over the extraction limits; export the part you need to text and scrub that"
+                }
+                (Some("archive"), Status::Withheld("extract-failed")) => {
+                    "not a readable archive; unpack it with its own program and scrub the folder"
+                }
+                (Some("archive"), Status::Withheld("encrypted")) => {
+                    "holds a password-protected file; unpack it with the password and scrub the folder"
+                }
+                (Some("archive"), Status::Withheld("limit")) => {
+                    "over the extraction limits; unpack it and scrub the folder, or raise the [extract] limits in the config file"
                 }
                 _ => continue,
             };
@@ -3159,11 +3175,11 @@ fn finish_strip(
             }
             Err(_) => (
                 Vec::new(),
-                vec![
-                    "# PII Scrubber: items left out of this copy".to_string(),
-                    "# Each line is a path in tokenised form, a tab, and the reason. This file holds no real value.".to_string(),
-                    "# Reasons are explained in the report, which stays with the person who made this copy.".to_string(),
-                ],
+                // the header explains the reasons itself: its reader has no report
+                crate::reconcile::NOTICE_HEADER
+                    .lines()
+                    .map(str::to_string)
+                    .collect(),
             ),
         };
         fixed.push(format!("# run {run_name}"));

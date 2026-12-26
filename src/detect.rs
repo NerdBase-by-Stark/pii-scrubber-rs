@@ -42,6 +42,59 @@ pub const BUILTINS: &[(&str, &str, u16, bool)] = &[
     ("login", "LOGIN", 28, true),
 ];
 
+/// What each built-in category finds, in plain words, in the order of `BUILTINS`. The
+/// window lists these lines and README.md holds the same ones; unit tests keep them equal.
+pub const DESCRIPTIONS: &[(&str, &str)] = &[
+    (
+        "private_key",
+        "A private-key block, from its BEGIN line to its END line",
+    ),
+    (
+        "url",
+        "Web and FTP addresses: `http://`, `https://` and `ftp://`",
+    ),
+    ("jwt", "JSON web tokens"),
+    ("email", "Email addresses"),
+    (
+        "basic_auth",
+        "What follows `Basic` in an authorization header",
+    ),
+    ("aws_key", "AWS access keys"),
+    ("google_api_key", "Google API keys"),
+    ("bearer_token", "What follows `Bearer`"),
+    (
+        "credential",
+        "A password, token or other secret after a key word and `=` or `:`",
+    ),
+    ("windows_sid", "Windows security identifiers"),
+    ("uuid", "UUIDs"),
+    ("mac", "MAC addresses written with separators"),
+    ("ptp_clockid", "PTP clock identities"),
+    (
+        "mac_bare",
+        "MAC addresses written as twelve hex digits with no separators",
+    ),
+    ("ipv6", "IPv6 addresses"),
+    ("ipv4", "IPv4 addresses"),
+    (
+        "credit_card",
+        "Card numbers that pass the card-number check",
+    ),
+    (
+        "windows_user_path",
+        "The user name in a path such as `C:\\Users\\name`",
+    ),
+    ("phone", "Phone numbers"),
+    (
+        "fqdn",
+        "Host names that end in a known ending, such as `core.example.com`",
+    ),
+    (
+        "login",
+        "A user name after a key word and `=` or `:`, such as `user=`",
+    ),
+];
+
 /// Hostname endings of the `fqdn` detector, in Python's order.
 pub const TLDS: &[&str] = &[
     "com", "net", "org", "io", "co", "edu", "gov", "mil", "info", "biz", "local", "internal",
@@ -2933,6 +2986,21 @@ impl IdentClassifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_detector_is_described_and_the_readme_has_the_same_line() {
+        let readme = include_str!("../README.md");
+        assert_eq!(DESCRIPTIONS.len(), BUILTINS.len());
+        for (&(name, prefix, _, on), &(described, finds)) in BUILTINS.iter().zip(DESCRIPTIONS) {
+            assert_eq!(
+                name, described,
+                "DESCRIPTIONS follows the order of BUILTINS"
+            );
+            let state = if on { "on" } else { "**off**" };
+            let row = format!("| `{name}` | {finds} | `<{prefix}_n>` | {state} |");
+            assert!(readme.contains(&row), "README lacks the row: {row}");
+        }
+    }
 
     fn dets(enabled: &[&str]) -> Detectors {
         let mut set: HashSet<String> = BUILTINS
