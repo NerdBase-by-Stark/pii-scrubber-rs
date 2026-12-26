@@ -228,12 +228,12 @@ pub fn not_found_by_default(action: Action) -> Vec<String> {
         .collect();
     vec![
         format!(
-            "Not replaced unless you add the name under --enable: {}.",
+            "Off by default: {}. Turn one on by name under --enable, with a profile, or in the config file.",
             off.join("; ")
         ),
         "There is no detector for national ID numbers, dates of birth or street addresses."
             .to_string(),
-        "Names of people, sites and devices are found only if you list them: an entity table (--entities), or a denylist or custom rule in the config file (--config)."
+        "Names of people, sites and devices in ordinary text are found only if you list them: an entity table (--entities), or a denylist or custom rule in the config file (--config). A user name after a key word, such as user= or login:, is found without a list."
             .to_string(),
     ]
 }
@@ -486,7 +486,9 @@ mod tests {
             let lines = not_found_by_default(a);
             assert!(lines[0].contains("phone numbers (phone)"), "{}", lines[0]);
             assert!(lines[0].contains("(mac_bare)"), "{}", lines[0]);
-            assert!(lines[0].starts_with("Not replaced unless"));
+            assert!(lines[0].starts_with("Off by default: "));
+            assert!(lines[0].contains("with a profile, or in the config file"));
+            assert!(lines[2].contains("user= or login:"), "{}", lines[2]);
         }
         for a in [
             Action::Reverse,

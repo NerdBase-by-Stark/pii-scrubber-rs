@@ -7,7 +7,7 @@ A tool that allows you to accurately strip out the data you want stripped out, a
 Passwords in plain text can be written in ways this tool misses. Check the places listed, and look through the copy before you share it.
 
 - **Phone numbers are not replaced unless you turn that on** (`--enable phone`).
-- There is no detector for national ID numbers, dates of birth or street addresses. Dates and times are never changed.
+- There is no detector for national ID numbers, dates of birth or street addresses. Dates and times are left as written, with one rare exception: a time written as a bare 16-digit number can be taken for a card number.
 - Names of people, sites and devices are found only if you list them.
 - Passwords, tokens and logins are found after a key word and `=` or `:`, such as `password=`. Other ways of writing them can be missed. The report lists the file and line of places that look like a missed one.
 - `PASS` means that no value the tool recognised is left. It does not prove that the copy holds nothing private.
@@ -74,8 +74,9 @@ Then read the report (`logs/_pii/report.html`), look through `logs-to-share`, an
 ### Where the files go
 
 - **The copy** goes into `TARGET`. If anything was left out, the copy holds a file `_WITHHELD.txt` that lists it.
-- **The decode map, the report and the manifest** go into `SOURCE/_pii/`, which only you can read. The decode map (`decode.json`) holds the real values: never share this folder. `--pii-dir DIR` puts these files somewhere else.
-- **`--project DIR`** keeps one map (`DIR/map.json`) across runs, so a value gets the same token every time. With it, the map is in the project folder and not in `_pii`; the report still goes to `_pii`. The project folder is made private to you. This folder is also called the vault.
+- **The decode map, the report and the manifest** go into `SOURCE/_pii/`. The decode map (`decode.json`) holds the real values: never share this folder. `--pii-dir DIR` puts these files somewhere else.
+- **Keeping it private.** The tool makes `_pii` and the project folder readable by you only. If it cannot, the run goes on and prints a warning that names the folder (`could not make ... private to the current user`). Protect that folder by hand before you leave real values in it.
+- **`--project DIR`** keeps one map (`DIR/map.json`) across runs, so a value gets the same token every time. With it, the map is in the project folder and not in `_pii`; the report still goes to `_pii`. This folder is also called the vault.
 - The folder `_pii` in the source is the tool's own and is skipped. A file of that name is left out and listed.
 
 ### Other output shapes
@@ -89,6 +90,8 @@ Then read the report (`logs/_pii/report.html`), look through `logs-to-share`, an
 `TARGET` may be a folder that already holds files. A file with the name of an output is replaced, and `verify` covers everything that stays. (On Windows it covers all but alternate data streams: see the limits.)
 
 If an output cannot be placed there, the run stops with exit code 1 before anything is put in the target, and leaves the target and the vault as they were. That happens when a folder has the output's name, a file has the name of its folder, or the folder cannot be written to.
+
+This check is made before any file is moved in, and it cannot foresee everything. If moving a file in still fails, for example because a file in the target belongs to someone else, the run stops with exit code 1 and the target may hold part of the copy, with no map saved for it. After any error, do not use the target as it is: fix the cause and run again.
 
 ### Places to check
 
@@ -152,7 +155,7 @@ Each command prints a short summary in JSON, then its warnings. The fields of th
 | `entities` | Entities read from the entity table. |
 | `decode_map`, `report`, `manifest` | Where those files were written. |
 | `verify` | `PASS` or `FAIL`: the result of the check on the copy. |
-| `no_name_list` | `true` when no entity table or denylist was used, so names were not looked for. |
+| `no_name_list` | `true` when no entity table or denylist was used. Names are then found only by your custom rules, if you have any. |
 | `files_copied_unprocessed` | Always 0. No file is copied without being read. |
 
 `verify` prints `clean` (`true` or `false`), `leak_count`, the `leaks` it found (file, kind of value and line, never the value), and `places_to_check`. `known_value_check` says `skipped` when no `--map` or `--project` was given: the copy was then checked with the detectors only, not against the values in the map.
@@ -162,7 +165,7 @@ Each command prints a short summary in JSON, then its warnings. The fields of th
 | File | Where | What it is | Share it? |
 |---|---|---|---|
 | The copy | `TARGET` | The scrubbed files. | Yes. |
-| `_WITHHELD.txt` | `TARGET` | What was left out of the copy, and why. It holds no real value. | Yes; it is part of the copy. |
+| `_WITHHELD.txt` | `TARGET` | What was left out of the copy, and why. Values the tool recognised in a file name are written as tokens; a name it did not recognise, such as a person's, stays as written. | Yes, after you have looked through it; it is part of the copy. |
 | `decode.json` | `_pii` | The decode map: every token with its real value. | **Never.** |
 | `report.html`, `report.json` | `_pii` | The report of a strip, as a page and as data. No real values, but real file names. | No. |
 | `scan_report.html` | `_pii` | The report of a scan. | No. |
@@ -177,7 +180,7 @@ Each command prints a short summary in JSON, then its warnings. The fields of th
 The reader of the copy sees a few things the tool wrote itself.
 
 - **Tokens**, such as `<IP_3>`. In file and folder names they are written with braces: `{IP_3}`. Give the reader the note that `piiscrub-rs --token-guide` prints.
-- **`_WITHHELD.txt`** lists what is missing from the copy. Each line is a path, a tab and a reason; the top of the file says what each reason means.
+- **`_WITHHELD.txt`** lists what is missing from the copy. Each line is a path, a tab and a reason; the top of the file says what each reason means. The paths are scrubbed like the rest of the copy, so a file named after a person the tool was not told about still shows that name: look through this file too before you share.
 - **Converted files.** A file made from a database, an Office file or a capture is text the tool wrote, not the original. Lines that start with `#` are the tool's own:
   - `# table: users` starts a table of a database, and `# sheet: Sales` a sheet of a workbook. The rows follow as CSV.
   - `# slide 2` and `# slide 2 notes` start a slide and its notes. `# author: ...` names an author of an Office file.
@@ -193,7 +196,7 @@ Each detector has a name. `--enable NAME` turns one on and `--disable NAME` turn
 | Name | What it finds | Token | By default |
 |---|---|---|---|
 | `private_key` | A private-key block, from its BEGIN line to its END line | `<PRIVATE_KEY_n>` | on |
-| `url` | Web and other addresses with `://` | `<URL_n>` | on |
+| `url` | Web and FTP addresses: `http://`, `https://` and `ftp://` | `<URL_n>` | on |
 | `jwt` | JSON web tokens | `<JWT_n>` | on |
 | `email` | Email addresses | `<EMAIL_n>` | on |
 | `basic_auth` | What follows `Basic` in an authorization header | `<BASIC_n>` | on |
@@ -403,7 +406,7 @@ Passwords in plain text can be written in ways this tool misses. Check the place
 - **Putting values back** gives the right value, but not always the same spelling of escapes and quotes around it.
 - **Too much replaced.** Text that only looks like a value, such as the file name `java.net`, may be replaced. The tool errs on the safe side.
 - **Bare MAC addresses** (twelve hex digits, no separators) need the `mac_bare` detector.
-- **Timestamps** are never changed.
+- **Timestamps** are left as written, unless a bare 16-digit one happens to pass the card-number check and is taken for a card number.
 - **Files it cannot read** (binary, damaged, password-protected, over a size limit) are left out and listed, never copied.
 - **Very long values.** A file is left out when one value or line would need more than 256 MiB of text held at once.
 - **Packet captures.** Only DNS and PTP are decoded. Other protocols appear as runs of printable text, and a value split across two packets can come through in two pieces.

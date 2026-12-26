@@ -186,26 +186,33 @@ pub fn html(rep: &J) -> String {
     if let Some(J::Arr(x)) = rep.get("extracted")
         && !x.is_empty()
     {
+        // an archive is repacked as an archive; every other kind here becomes text
+        let (heading, what) = if scan {
+            (
+                "What would be converted or repacked",
+                "These files are not copied as they are. An archive would be repacked as an archive, with every file inside it scrubbed. Any other file here would become scrubbed text under the output name, not the original file.",
+            )
+        } else {
+            (
+                "What was converted or repacked",
+                "These files were not copied as they are. An archive was repacked as an archive, with every file inside it scrubbed. Any other file here became scrubbed text under the output name, not the original file.",
+            )
+        };
         let _ = writeln!(
             h,
-            "<h2>{}</h2>\n<p>{}</p>\n<table><tr><th>File</th><th>Output</th><th>Replacements</th></tr>",
-            if scan {
-                "What would be converted to text"
-            } else {
-                "What was converted to text"
-            },
-            if scan {
-                "These files are not copied as they are; a copy would hold their scrubbed text under the output name, not the original file."
-            } else {
-                "These files were not copied as they are; the copy holds their scrubbed text under the output name, not the original file."
-            }
+            "<h2>{heading}</h2>\n<p>{what}</p>\n<table><tr><th>File</th><th>Output</th><th>Became</th><th>Replacements</th></tr>"
         );
         for e in x {
             let _ = writeln!(
                 h,
-                "<tr><td><code>{}</code></td><td><code>{}</code></td><td class=n>{}</td></tr>",
+                "<tr><td><code>{}</code></td><td><code>{}</code></td><td>{}</td><td class=n>{}</td></tr>",
                 esc(&jtext(e.get("file"))),
                 esc(&jtext(e.get("output_file"))),
+                if e.get("kind").and_then(J::as_str) == Some("repack") {
+                    "a repacked archive"
+                } else {
+                    "scrubbed text"
+                },
                 esc(&jtext(e.get("replacements")))
             );
         }
@@ -370,9 +377,29 @@ mod tests {
             )
             .build();
         let page = html(&rep);
-        assert!(page.contains("<h2>What was converted to text</h2>"));
+        assert!(page.contains("<h2>What was converted or repacked</h2>"));
         assert!(page.contains(
-            "<tr><td><code>cap.pcap</code></td><td><code>cap.pcap.txt</code></td><td class=n>7</td></tr>"
+            "<tr><td><code>cap.pcap</code></td><td><code>cap.pcap.txt</code></td><td>scrubbed text</td><td class=n>7</td></tr>"
+        ));
+        // an archive stays an archive, and the page says so
+        let packed = html(
+            &crate::json::Obj::new()
+                .put("mode", J::s("strip"))
+                .put(
+                    "extracted",
+                    J::Arr(vec![
+                        crate::json::Obj::new()
+                            .put("file", J::s("a.zip"))
+                            .put("output_file", J::s("a.zip"))
+                            .put("kind", J::s("repack"))
+                            .put("replacements", J::Int(3))
+                            .build(),
+                    ]),
+                )
+                .build(),
+        );
+        assert!(packed.contains(
+            "<tr><td><code>a.zip</code></td><td><code>a.zip</code></td><td>a repacked archive</td><td class=n>3</td></tr>"
         ));
         assert!(page.contains("<tr><td>files_extracted</td><td><code>1</code></td></tr>"));
         assert!(page.contains("<b>extract-failed</b> the extractor could not read it"));

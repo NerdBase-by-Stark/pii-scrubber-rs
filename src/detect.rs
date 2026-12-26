@@ -49,7 +49,10 @@ pub const DESCRIPTIONS: &[(&str, &str)] = &[
         "private_key",
         "A private-key block, from its BEGIN line to its END line",
     ),
-    ("url", "Web and other addresses with `://`"),
+    (
+        "url",
+        "Web and FTP addresses: `http://`, `https://` and `ftp://`",
+    ),
     ("jwt", "JSON web tokens"),
     ("email", "Email addresses"),
     (

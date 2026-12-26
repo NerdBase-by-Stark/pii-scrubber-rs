@@ -1058,7 +1058,7 @@ mod tests {
         assert!(h.query_by_label("Output folder (new or empty)").is_some());
         assert!(h.query_by_label("Input file").is_none());
         assert!(h.query_by_label(DETECTOR_LIST).is_none());
-        assert!(h.query_by_label_contains("Not replaced unless").is_none());
+        assert!(h.query_by_label_contains("Off by default").is_none());
     }
 
     #[test]
