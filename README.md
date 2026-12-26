@@ -8,7 +8,7 @@ Passwords in plain text can be written in ways this tool misses. Check the place
 
 - **Phone numbers are not replaced unless you turn that on** (`--enable phone`).
 - There is no detector for national ID numbers, dates of birth or street addresses. Dates and times are left as written, with one rare exception: a time written as a bare 16-digit number can be taken for a card number.
-- Names of people, sites and devices are found only if you list them. Two exceptions are found without a list: a host name with a known ending, such as `core.example.com`, and a user name after a key word, such as `user=`.
+- Names of people, sites and devices are found only if you list them. By default, two kinds are found without a list: a host name with a known ending, such as `core.example.com`, and a user name after a key word, such as `user=`.
 - Passwords, tokens and logins are found after a key word and `=` or `:`, such as `password=`. Other ways of writing them can be missed. The report lists the file and line of places that look like a missed one.
 - `PASS` means that no value the tool recognised is left. It does not prove that the copy holds nothing private.
 - Files the tool cannot read are left out of the copy and listed. They are never copied as they are.

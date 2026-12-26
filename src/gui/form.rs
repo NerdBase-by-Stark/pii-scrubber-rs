@@ -233,7 +233,7 @@ pub fn not_found_by_default(action: Action) -> Vec<String> {
         ),
         "There is no detector for national ID numbers, dates of birth or street addresses."
             .to_string(),
-        "Names of people, sites and devices in ordinary text are found only if you list them: an entity table (--entities), or a denylist or custom rule in the config file (--config). Two exceptions are found without a list: a host name with a known ending, such as core.example.com, and a user name after a key word, such as user= or login:."
+        "Names of people, sites and devices in ordinary text are found only if you list them: an entity table (--entities), or a denylist or custom rule in the config file (--config). By default, two kinds are found without a list: a host name with a known ending, such as core.example.com, and a user name after a key word, such as user= or login:."
             .to_string(),
     ]
 }
